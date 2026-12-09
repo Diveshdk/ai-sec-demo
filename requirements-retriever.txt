@@ -1,0 +1,13 @@
+# NVIDIA NeMo Retriever service environment. Needs Python 3.12 (the library does not install on 3.13).
+#
+#   /opt/homebrew/bin/python3.12 -m venv .venv-retriever            (or any Python 3.12)
+#   SOURCE_DATE_EPOCH=1796774400 RETRIEVER_BUILD_NUMBER=0 \
+#     .venv-retriever/bin/pip install -r requirements-retriever.txt
+#
+# Pinned to a commit on main, not the 26.8.2 release: 26.8.2 only supports embedding models that NVIDIA's
+# hosted API has retired (HTTP 410). This commit supports the current hosted Nemotron 3.5 Embed and
+# Nemotron 3.5 Rerank models. Move to the next PyPI release once it includes them.
+# The two variables make the build version stable; without them pip rejects the built wheel.
+#
+# Hosted NIMs only: no GPU needed. Works on Linux, Windows x64 and Apple Silicon Macs (not Intel Macs).
+nemo-retriever @ git+https://github.com/NVIDIA/NeMo-Retriever.git@ab414cc07440ecb756ca58a7289710744ca867de#subdirectory=nemo_retriever

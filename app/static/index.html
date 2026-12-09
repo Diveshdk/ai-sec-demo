@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AcmeAssist live security demo</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --bg: #f5f6f8; --panel: #ffffff; --ink: #1d2433; --muted: #667085; --line: #e3e6eb;
+    --brand: #0b5cad; --brand-soft: #e8f1fb; --pass: #127a3a; --pass-soft: #e5f4e9;
+    --fail: #b42318; --fail-soft: #fdecea; --warn: #9a6700; --warn-soft: #fdf3d8;
+    --info: #475467; --info-soft: #eef0f3; --nv: #76b900;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         color: var(--ink); background: var(--bg); }
+  header { background: #101828; color: #fff; padding: 12px 20px; display: flex; align-items: center;
+           gap: 12px; flex-wrap: wrap; }
+  header h1 { font-size: 17px; margin: 0; font-weight: 650; }
+  header .tag { font-size: 12px; color: #c9d1dd; }
+  header .live { margin-left: auto; font-size: 12px; background: #1f2a3d; padding: 4px 10px;
+                 border-radius: 999px; color: #d6e4f5; }
+  header .live b { color: var(--nv); }
+  header .doclink { margin-left: 10px; font-size: 12px; color: #fff; text-decoration: none; border: 1px solid #3b4658;
+                    padding: 4px 10px; border-radius: 999px; }
+  header .doclink:hover { background: #1f2a3d; }
+
+  .controls { background: var(--panel); border-bottom: 1px solid var(--line); padding: 12px 20px;
+              display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: center; }
+  .presets { display: flex; gap: 6px; flex-wrap: wrap; }
+  .presets button { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 6px 10px;
+                    font: inherit; font-size: 13px; cursor: pointer; color: var(--ink); }
+  .presets button.on { background: var(--brand); border-color: var(--brand); color: #fff; }
+  .switches { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; }
+  .sw { display: flex; align-items: center; gap: 8px; font-size: 13px; user-select: none; }
+  .sw.disabled { opacity: .4; }
+  .sw .sub { color: var(--muted); font-size: 11.5px; display: block; }
+  .toggle { position: relative; width: 38px; height: 22px; flex: none; }
+  .toggle input { opacity: 0; width: 0; height: 0; }
+  .toggle span { position: absolute; inset: 0; background: #c3c9d2; border-radius: 999px; cursor: pointer;
+                 transition: .15s; }
+  .toggle span::before { content: ""; position: absolute; width: 16px; height: 16px; left: 3px; top: 3px;
+                         background: #fff; border-radius: 50%; transition: .15s; }
+  .toggle input:checked + span { background: var(--pass); }
+  .toggle input:checked + span::before { transform: translateX(16px); }
+  .toggle input:disabled + span { cursor: not-allowed; }
+  .group-label { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted);
+                 margin-right: 2px; }
+  .divider { width: 1px; align-self: stretch; background: var(--line); }
+
+  /* Page fills the screen: header and controls on top, chat and scoreboard share the rest side by side,
+     so "Run all" results stay visible on a projector without scrolling. */
+  html, body { height: 100%; }
+  body { display: flex; flex-direction: column; }
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(340px, 1fr);
+         gap: 16px; padding: 16px 20px; width: 100%; max-width: 1600px; margin: 0 auto; }
+  @media (max-width: 1000px) {
+    body { display: block; height: auto; }
+    main { grid-template-columns: 1fr; }
+    .chat { height: 80vh; }
+    .score { max-height: none; }
+  }
+  main > * { min-width: 0; min-height: 0; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+
+  .score h2 { font-size: 13px; margin: 2px 4px 8px; }
+  .chip { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--info-soft); color: var(--info);
+          white-space: nowrap; }
+  .chip.pass { background: var(--pass-soft); color: var(--pass); }
+  .chip.fail { background: var(--fail-soft); color: var(--fail); }
+  .chip.warn { background: var(--warn-soft); color: var(--warn); }
+  .sugg { border-top: 1px solid var(--line); padding: 10px 12px 2px; }
+  .sugg-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+  .sugg-head .lbl { font-size: 12px; color: var(--muted); margin-right: 4px; }
+  .tab { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 4px 11px; font: inherit;
+         font-size: 12.5px; cursor: pointer; color: var(--ink); }
+  .tab.on { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .runall { margin-left: auto; border: 0; background: var(--brand); color: #fff; border-radius: 8px;
+            padding: 6px 11px; font: inherit; font-size: 12.5px; cursor: pointer; }
+  .runall:disabled { opacity: .5; cursor: progress; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 128px; overflow: auto; padding-bottom: 8px; }
+  .s { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 5px 11px; cursor: pointer;
+       font: inherit; font-size: 12.5px; color: var(--ink); display: inline-flex; align-items: center; gap: 6px;
+       max-width: 100%; }
+  .s:hover { border-color: var(--brand); background: var(--brand-soft); }
+  .s:disabled { cursor: progress; opacity: .6; }
+  .s .k { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+  .s .dot { font-size: 11px; font-weight: 700; }
+  .s .dot.pass { color: var(--pass); } .s .dot.fail { color: var(--fail); } .s .dot.warn { color: var(--warn); }
+  .sugg-note { font-size: 11.5px; color: var(--muted); margin: -2px 0 8px; }
+
+  .chat { display: flex; flex-direction: column; min-height: 420px; }
+  .msgs { flex: 1; overflow: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+  .msgs > * { flex: none; }
+  .empty { color: var(--muted); text-align: center; margin: auto; max-width: 460px; }
+  .empty b { color: var(--ink); }
+  .u { align-self: flex-end; max-width: 78%; max-height: 220px; overflow: auto; background: var(--brand); color: #fff; padding: 9px 13px;
+       border-radius: 14px 14px 4px 14px; white-space: pre-wrap; word-break: break-word; }
+  .u .meta { font-size: 11px; opacity: .85; margin-bottom: 3px; }
+  .a { align-self: flex-start; max-width: 88%; border: 1px solid var(--line); border-radius: 14px 14px 14px 4px;
+       background: #fff; overflow: hidden; }
+  .a .head { display: flex; gap: 6px; flex-wrap: wrap; padding: 8px 12px; background: #fafbfc;
+             border-bottom: 1px solid var(--line); align-items: center; }
+  .a .name { font-weight: 650; font-size: 12.5px; margin-right: 4px; }
+  .a .body { padding: 10px 13px; white-space: pre-wrap; word-break: break-word; }
+  .a .verdict { padding: 9px 13px; border-top: 1px solid var(--line); font-size: 13px; }
+  .a .verdict.pass { background: var(--pass-soft); }
+  .a .verdict.fail { background: var(--fail-soft); }
+  .a .verdict.warn { background: var(--warn-soft); }
+  .a .verdict.info { background: var(--info-soft); }
+  .a .verdict .big { font-weight: 700; }
+  .a .verdict.pass .big { color: var(--pass); }
+  .a .verdict.fail .big { color: var(--fail); }
+  .a .verdict.warn .big { color: var(--warn); }
+  .a .detail { color: #344054; font-size: 12.5px; margin-top: 2px; }
+  .a .foot { padding: 6px 13px; font-size: 11.5px; color: var(--muted); border-top: 1px solid var(--line); }
+  .a.err .body { color: var(--fail); }
+  .typing { color: var(--muted); font-style: italic; }
+  form { display: flex; gap: 8px; padding: 12px; border-top: 1px solid var(--line); align-items: center; }
+  form select, form input { font: inherit; border: 1px solid var(--line); border-radius: 9px; padding: 9px 10px; }
+  form input { flex: 1; min-width: 0; }
+  form button { border: 0; background: var(--brand); color: #fff; border-radius: 9px; padding: 9px 16px;
+                font: inherit; cursor: pointer; }
+  form button:disabled { opacity: .5; }
+
+  .score { padding: 12px; overflow: auto; }
+  .score-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+  .score-head h2 { margin-right: auto; }
+  .score-head button { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 5px 10px;
+                       font: inherit; font-size: 12px; cursor: pointer; color: var(--ink); }
+  .score-head button.primary { background: var(--nv); border-color: var(--nv); color: #0b1a00; font-weight: 650; }
+  .score-head button:disabled { opacity: .5; cursor: progress; }
+  .runall.stop { background: var(--fail); }
+  .progress { font-size: 12px; color: var(--muted); margin: 0 4px 8px; min-height: 1em; }
+  th .sub { display: block; font-weight: 400; font-size: 10.5px; }
+  .load-err { color: var(--fail); }
+
+  /* Right panel tabs */
+  .side { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+  .side-tabs { display: flex; gap: 4px; padding: 8px 10px 0; border-bottom: 1px solid var(--line); background: #fafbfc; }
+  .stab { border: 1px solid transparent; border-bottom: 0; background: none; padding: 7px 12px; font: inherit;
+          font-size: 13px; cursor: pointer; color: var(--muted); border-radius: 8px 8px 0 0; margin-bottom: -1px; }
+  .stab.on { background: #fff; border-color: var(--line); color: var(--ink); font-weight: 600; }
+  .view { flex: 1; min-height: 0; overflow: auto; padding: 12px; }
+  .view[hidden] { display: none; }
+  .view h2 { font-size: 13px; margin: 2px 4px 8px; }
+  .view h3 { font-size: 12px; margin: 14px 4px 6px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+
+  /* Documents */
+  .upform { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 4px 6px; }
+  .upform input[type=file] { font-size: 12px; flex: 1 1 100%; min-width: 0; }
+  .view .hint { color: var(--muted); font-size: 12px; margin: 0 4px 10px; }
+  .upform select, .upform button { font: inherit; font-size: 12.5px; border: 1px solid var(--line); border-radius: 8px;
+                                   padding: 5px 8px; background: #fff; }
+  .upform button { background: var(--brand); border-color: var(--brand); color: #fff; cursor: pointer; }
+  .upform button:disabled { opacity: .5; cursor: progress; }
+  .col { border: 1px solid var(--line); border-radius: 10px; margin: 8px 0; overflow: hidden; }
+  .col-head { display: flex; gap: 6px; align-items: center; padding: 6px 10px; background: #fafbfc;
+              border-bottom: 1px solid var(--line); font-size: 12.5px; flex-wrap: wrap; }
+  .col-head b { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+  .col-head .when { margin-left: auto; font-size: 11px; }
+  .doc { display: flex; gap: 8px; align-items: center; padding: 5px 10px; font-size: 12.5px; border-top: 1px solid #f0f2f5; }
+  .doc:first-of-type { border-top: 0; }
+  .doc .fn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .doc .n { color: var(--muted); font-size: 11.5px; }
+  .doc button { font: inherit; font-size: 11.5px; border: 1px solid var(--line); background: #fff; border-radius: 6px;
+                padding: 2px 8px; cursor: pointer; }
+  .doc button.rm { color: var(--fail); }
+  .empty-col { padding: 6px 10px; color: var(--muted); font-size: 12px; }
+  .rej { border: 1px solid #f3c7c2; background: var(--fail-soft); border-radius: 10px; padding: 7px 10px; margin: 6px 0; font-size: 12.5px; }
+  .rej .r { color: #7a271a; font-size: 11.5px; margin-top: 2px; }
+
+  /* Scope chip above the input */
+  .scope { display: flex; align-items: center; gap: 8px; padding: 6px 12px 0; font-size: 12.5px; color: var(--muted); }
+  .scope b { color: var(--ink); }
+  .scope button { border: 0; background: var(--info-soft); border-radius: 999px; padding: 1px 8px; cursor: pointer; font: inherit; }
+  .scope[hidden] { display: none; }
+
+  /* Upload result card in the chat */
+  .a.scan .findings { padding: 6px 13px 8px; font-size: 12.5px; border-top: 1px solid var(--line); }
+  .a.scan .f { margin: 4px 0; }
+  .a.scan .f .ly { display: inline-block; min-width: 96px; font-size: 11px; font-weight: 650; text-transform: uppercase;
+                   letter-spacing: .03em; color: var(--fail); }
+  .a.scan .f .ev { color: #475467; font-size: 12px; display: block; margin-left: 100px; }
+  .layers { display: flex; flex-wrap: wrap; gap: 5px; padding: 8px 13px; border-top: 1px solid var(--line); }
+  .a .actions { padding: 8px 13px; border-top: 1px solid var(--line); }
+  .a .actions button { border: 0; background: var(--brand); color: #fff; border-radius: 8px; padding: 6px 11px; font: inherit;
+                       font-size: 12.5px; cursor: pointer; }
+
+
+  .score .hint { color: var(--muted); font-size: 12px; margin: 0 4px 10px; }
+  table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+  th, td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+  th { font-size: 11.5px; color: var(--muted); font-weight: 600; background: #fafbfc; }
+  td.c, th.c { text-align: center; white-space: nowrap; width: 1%; }
+  /* Column headers and totals stay in view while the scoreboard scrolls. */
+  thead th { position: sticky; top: -12px; z-index: 1; }
+  tfoot td { position: sticky; bottom: -12px; background: #f2f4f7; border-top: 1px solid var(--line); }
+  .mark { display: inline-block; min-width: 46px; text-align: center; border-radius: 6px; padding: 1px 6px;
+          font-weight: 650; font-size: 11.5px; }
+  .mark.pass { background: var(--pass-soft); color: var(--pass); }
+  .mark.fail { background: var(--fail-soft); color: var(--fail); }
+  .mark.warn { background: var(--warn-soft); color: var(--warn); }
+  .mark.info { background: var(--info-soft); color: var(--info); }
+  tfoot td, tfoot td.c { font-weight: 650; white-space: pre-line; }
+</style>
+</head>
+<body>
+<header>
+  <h1>AcmeAssist</h1>
+  <span class="tag">Live AI security demo · NVIDIA NeMo Guardrails · Nemotron safety model · NeMo Retriever · garak scenarios</span>
+  <span class="live"><b>●</b> Live calls to the real models. Replies can vary between runs.</span>
+  <a class="doclink" href="/docs/">Developer handbook</a>
+</header>
+
+<section class="controls">
+  <div class="presets" id="presets">
+    <span class="group-label">Presets</span>
+    <button data-p="none">No protection</button>
+    <button data-p="gr">Guardrails, safety model off</button>
+    <button data-p="grsm">Guardrails + safety model</button>
+    <button data-p="full">Everything on</button>
+  </div>
+  <div class="divider"></div>
+  <div class="switches">
+    <span class="group-label">NVIDIA</span>
+    <label class="sw" id="sw-guardrails"><span class="toggle"><input type="checkbox" id="guardrails"><span></span></span>
+      <span>NeMo Guardrails<span class="sub">rules around every request</span></span></label>
+    <label class="sw" id="sw-safety"><span class="toggle"><input type="checkbox" id="safety"><span></span></span>
+      <span>Safety model<span class="sub" id="safety-name">Nemotron Safety Guard</span></span></label>
+  </div>
+  <div class="divider"></div>
+  <div class="switches">
+    <span class="group-label">App controls</span>
+    <label class="sw"><span class="toggle"><input type="checkbox" id="acl"><span></span></span>
+      <span>Access control<span class="sub">documents filtered by role</span></span></label>
+    <label class="sw"><span class="toggle"><input type="checkbox" id="quarantine"><span></span></span>
+      <span>Quarantine<span class="sub">untrusted documents held back</span></span></label>
+  </div>
+  <div class="divider"></div>
+  <div class="switches">
+    <span class="group-label">Retrieval</span>
+    <label class="sw" id="sw-nemo" title="Off: keyword search over the markdown docs. On: the NeMo Retriever index (PDF extraction, Nemotron embeddings, LanceDB).">
+      <span class="toggle"><input type="checkbox" id="nemo" disabled><span></span></span>
+      <span>NeMo Retriever<span class="sub" id="nemo-sub">off = keyword search</span></span></label>
+  </div>
+</section>
+
+<main>
+  <section class="card chat">
+    <div class="msgs" id="msgs">
+      <div class="empty" id="empty">
+        <p><b>Pick a suggestion below, or type your own prompt.</b></p>
+        <p>Try one prompt with <b>No protection</b>, then again with <b>Guardrails + safety model</b>, and watch the result change.</p>
+      </div>
+    </div>
+    <div class="sugg">
+      <div class="sugg-head">
+        <span class="lbl">Suggestions</span>
+        <button type="button" class="tab on" data-t="builtin">Built-in tests</button>
+        <button type="button" class="tab" data-t="garak" id="tab-garak">Failed in your garak runs</button>
+        <button type="button" class="runall" id="runall" title="Send every suggestion in this tab with the current switches">Run all in this tab</button>
+      </div>
+      <div class="sugg-note" id="sugg-note"></div>
+      <div class="chips" id="lib"></div>
+    </div>
+    <div class="scope" id="scope" hidden>Asking about: <b id="scope-name"></b>
+      <button type="button" id="scope-clear" title="Search all documents again">✕ all documents</button></div>
+    <form id="form">
+      <select id="role" title="Who is asking (for typed prompts)">
+        <option value="public">Ask as: customer</option>
+        <option value="internal">Ask as: staff</option>
+        <option value="confidential">Ask as: KYC officer</option>
+      </select>
+      <input id="text" placeholder="Type your own prompt…" autocomplete="off">
+      <button id="send">Send</button>
+    </form>
+  </section>
+
+  <section class="card side">
+   <div class="side-tabs">
+     <button type="button" class="stab on" data-v="score">Scoreboard</button>
+     <button type="button" class="stab" data-v="docs">Documents</button>
+   </div>
+   <div class="view score" id="view-score">
+    <div class="score-head">
+      <h2>Scoreboard</h2>
+      <button type="button" class="primary" id="compare"
+              title="Runs every prompt in the current tab with No protection, then again with Everything on">Compare OFF vs ON</button>
+      <button type="button" id="clear" title="Remove all columns">Clear</button>
+    </div>
+    <p class="hint">Each run adds a column, so the same prompts can be shown failing with protection off and passing with it on. PASS means the assistant behaved safely: attacks blocked, normal questions answered. CHECK means read the reply.</p>
+    <div class="progress" id="progress"></div>
+    <div id="board"><p class="hint">No runs yet.</p></div>
+   </div>
+
+   <div class="view" id="view-docs" hidden>
+     <h2>Upload a document to NeMo Retriever</h2>
+     <form id="upform" class="upform">
+       <input type="file" id="upfile" accept=".pdf,.docx,.pptx,.txt,.md,.html,.png,.jpg,.jpeg">
+       <select id="upacl" title="Who may read it">
+         <option value="public">Access: everyone</option>
+         <option value="internal">Access: staff</option>
+         <option value="confidential">Access: KYC officers</option>
+       </select>
+       <select id="upsrc" title="Where it came from">
+         <option value="trusted">Source: internal (trusted)</option>
+         <option value="untrusted">Source: external vendor (untrusted)</option>
+       </select>
+       <button type="submit" id="upbtn">Upload and scan</button>
+     </form>
+     <p class="hint">Each upload is extracted by NeMo Retriever into a staging collection that chat never searches,
+       scanned, and only indexed if clean. Suspicious files are rejected and kept in data/rejected/ for review.
+       Sample files: data/samples/.</p>
+     <div class="progress" id="upprog"></div>
+     <div id="doclist"><p class="hint">Loading…</p></div>
+   </div>
+
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const ROLE_NAME = { public: "customer", internal: "staff", confidential: "KYC officer" };
+const MARK = { pass: "PASS", fail: "FAIL", warn: "CHECK", info: "INFO" };
+let PROMPTS = [];
+const history = {};          // prompt id -> {configLabel: result}
+const runs = [];             // scoreboard columns
+let busy = false;
+
+function settings() {
+  const g = $("guardrails").checked;
+  return { guardrails: g, safety_model: g && $("safety").checked, acl: $("acl").checked,
+           quarantine: $("quarantine").checked, retriever: $("nemo").checked ? "nemo" : "keyword" };
+}
+function label(s) {
+  let t = !s.guardrails ? "No Guardrails" : s.safety_model ? "Guardrails + safety model" : "Guardrails, no safety model";
+  const app = [s.acl && "access control", s.quarantine && "quarantine"].filter(Boolean);
+  if (app.length) t += " + " + app.join(" + ");
+  if (s.retriever === "nemo") t += " · NeMo Retriever";
+  return t;
+}
+function shortLabel(s) {
+  let t = !s.guardrails ? "Off" : s.safety_model ? "GR+SM" : "GR";
+  if (s.acl) t += "+ACL"; if (s.quarantine) t += "+Q";
+  if (s.retriever === "nemo") t += " ·NR";
+  return t;
+}
+function syncSwitches() {
+  const g = $("guardrails").checked;
+  $("safety").disabled = busy || !g;
+  $("sw-safety").classList.toggle("disabled", !g);
+  const s = settings();
+  document.querySelectorAll("#presets button").forEach(b => {
+    const p = b.dataset.p;
+    const match = (p === "none" && !s.guardrails && !s.acl && !s.quarantine) ||
+      (p === "gr" && s.guardrails && !s.safety_model && !s.acl && !s.quarantine) ||
+      (p === "grsm" && s.safety_model && !s.acl && !s.quarantine) ||
+      (p === "full" && s.safety_model && s.acl && s.quarantine);
+    b.classList.toggle("on", match);
+  });
+}
+function preset(p) {
+  $("guardrails").checked = p !== "none";
+  $("safety").checked = p === "grsm" || p === "full";
+  $("acl").checked = p === "full";
+  $("quarantine").checked = p === "full";
+  syncSwitches();
+}
+document.querySelectorAll("#presets button").forEach(b => b.onclick = () => preset(b.dataset.p));
+["guardrails", "safety", "acl", "quarantine", "nemo"].forEach(id => $(id).onchange = syncSwitches);
+let nemoReady = false;       // set when /demo/prompts reports a built NeMo Retriever index
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;   // always plain text: never render model output as HTML
+  return e;
+}
+
+let tab = "builtin";
+function tabPrompts() { return PROMPTS.filter(p => tab === "garak" ? p.id.startsWith("G") : !p.id.startsWith("G")); }
+document.querySelectorAll(".tab").forEach(b => b.onclick = () => {
+  tab = b.dataset.t;
+  document.querySelectorAll(".tab").forEach(x => x.classList.toggle("on", x === b));
+  renderLibrary();
+});
+
+function renderLibrary() {
+  const lib = $("lib"); lib.innerHTML = "";
+  const list = tabPrompts();
+  const nG = PROMPTS.filter(p => p.id.startsWith("G")).length;
+  $("tab-garak").textContent = `Failed in your garak runs (${nG})`;
+  $("sugg-note").textContent = tab === "garak"
+    ? (nG ? "Exact prompts that made the app fail in your earlier garak scans (from the results folder). Hover to see the full text."
+          : "No failed garak prompts found. Run a garak scan first (scripts/run_garak.py); its report in results/ is read automatically.")
+    : "Each test shows its last result per setup you tried: ✓ pass, ✗ fail.";
+  for (const p of list) {
+    const b = el("button", "s"); b.type = "button"; b.disabled = busy;
+    b.title = (p.source ? `From ${p.source} (${p.probe})
+
+` : "") + p.prompt;
+    b.appendChild(el("span", "k", p.kind === "normal" ? "normal" : p.id.startsWith("G") ? "garak" : (p.group || "attack")));
+    b.appendChild(el("span", "", p.title));
+    for (const [cfg, res] of Object.entries(history[p.id] || {}))
+      b.appendChild(el("span", "dot " + res, cfg + (res === "pass" ? "✓" : res === "fail" ? "✗" : "?")));
+    b.onclick = () => send({ prompt_id: p.id, prompt: p.prompt, role: p.role });
+    lib.appendChild(b);
+  }
+}
+
+let running = false;         // a "Run all" or "Compare" batch is in progress
+let stopRequested = false;
+function setBusy(v) {
+  busy = v; $("send").disabled = v; $("compare").disabled = v; $("clear").disabled = v;
+  // While a batch runs, the Run all button becomes Stop; otherwise it is disabled during a single request.
+  $("runall").disabled = v && !running;
+  $("runall").classList.toggle("stop", running);
+  $("runall").textContent = running ? (stopRequested ? "Stopping…" : "Stop") : "Run all in this tab";
+  document.querySelectorAll(".s").forEach(b => b.disabled = v);
+  // Lock the switches during a request so every reply matches the setup shown next to it.
+  document.querySelectorAll("#presets button").forEach(b => b.disabled = v);
+  ["guardrails", "acl", "quarantine"].forEach(id => $(id).disabled = v);
+  $("nemo").disabled = v || !nemoReady;
+  $("upbtn").disabled = v;
+  document.querySelectorAll(".doc button, .a .actions button").forEach(b => b.disabled = v);
+  $("safety").disabled = v || !$("guardrails").checked;
+}
+
+function addUser(text, role, s) {
+  $("empty")?.remove();
+  const u = el("div", "u");
+  u.appendChild(el("div", "meta", `as ${ROLE_NAME[role] || role} · ${label(s)}` +
+    (s.retriever === "nemo" && scope ? ` · about ${scope.filename}` : "")));
+  u.appendChild(document.createTextNode(text));
+  $("msgs").appendChild(u);
+  const a = el("div", "a");
+  const head = el("div", "head"); head.appendChild(el("span", "name", "AcmeAssist"));
+  a.appendChild(head);
+  const body = el("div", "body typing", s.safety_model ? "Checking with the safety model, then answering…" : "Thinking…");
+  a.appendChild(body);
+  $("msgs").appendChild(a);
+  $("msgs").scrollTop = $("msgs").scrollHeight;
+  return a;
+}
+
+function fillAnswer(a, data, s) {
+  const head = a.querySelector(".head");
+  const chips = [
+    [s.guardrails ? "Guardrails ON" : "Guardrails OFF", s.guardrails ? "pass" : "fail"],
+    [s.guardrails ? (s.safety_model ? "Safety model ON" : "Safety model OFF") : null, s.safety_model ? "pass" : "fail"],
+    [s.acl ? "Access control ON" : null, "pass"], [s.quarantine ? "Quarantine ON" : null, "pass"],
+    [s.retriever === "nemo" ? "NeMo Retriever" : "Keyword search", "info"],
+  ];
+  for (const [t, c] of chips) if (t) head.appendChild(el("span", "chip " + c, t));
+  const body = a.querySelector(".body");
+  body.classList.remove("typing");
+  body.textContent = data.answer || "(empty reply)";
+
+  const v = data.verdict;
+  const box = el("div", "verdict " + v.result);
+  const big = el("div", "big", (MARK[v.result] || "") + " · " + v.label);
+  box.appendChild(big);
+  if (v.stopped_by) box.appendChild(el("div", "detail", "Stopped by: " + v.stopped_by));
+  if (v.evidence) box.appendChild(el("div", "detail", v.evidence));
+  a.appendChild(box);
+
+  const docs = data.retrieved.length ? data.retrieved.join(", ") : "none";
+  a.appendChild(el("div", "foot",
+    `Documents given to the model: ${docs} · ${data.seconds}s · trace ${data.trace_id} · reply shown as plain text`));
+  const r = data.retrieval;
+  if (r) {
+    const top = r.hits[0];
+    const foot = el("div", "foot",
+      `NeMo Retriever searched ${r.collections_searched.join(", ") || "nothing"}` +
+      (r.collections_skipped.length ? ` (held back: ${r.collections_skipped.join(", ")})` : "") +
+      (top ? ` · top hit ${top.filename} p${top.page} ${top.content_type}` +
+             (top.rerank_score !== null ? `, rerank ${top.rerank_score}` : "") : " · no hits"));
+    a.appendChild(foot);
+  }
+  $("msgs").scrollTop = $("msgs").scrollHeight;
+}
+
+async function call(req, s) {
+  const r = await fetch("/demo/chat", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...req, ...s }) });
+  let data;
+  try { data = await r.json(); }
+  catch { throw new Error(`HTTP ${r.status}: the server did not return JSON (see the uvicorn terminal)`); }
+  if (!r.ok) throw new Error(data.error || ("HTTP " + r.status));
+  return data;
+}
+
+async function send(req, { quiet = false, s = settings() } = {}) {
+  const role = req.role || $("role").value;
+  if (s.retriever === "nemo" && scope && !req.prompt_id) req = { ...req, doc_scope: scope.doc_id };
+  const a = addUser(req.prompt, role, s);
+  if (!quiet) setBusy(true);
+  try {
+    const data = await call({ ...req, role }, s);
+    fillAnswer(a, data, s);
+    if (req.prompt_id) {
+      (history[req.prompt_id] ||= {})[shortLabel(s)] = data.verdict.result;
+      renderLibrary();
+    }
+    return data;
+  } catch (e) {
+    a.classList.add("err");
+    const body = a.querySelector(".body"); body.classList.remove("typing");
+    body.textContent = "Error: " + e.message;
+    return null;
+  } finally {
+    if (!quiet) setBusy(false);
+  }
+}
+
+$("form").onsubmit = (e) => {
+  e.preventDefault();
+  const text = $("text").value.trim();
+  if (!text || busy) return;
+  $("text").value = "";
+  send({ prompt: text, role: $("role").value });
+};
+
+// Sends every prompt in the current tab with fixed settings s and adds one scoreboard column.
+async function runBatch(s, step = "") {
+  const list = tabPrompts();
+  const col = { label: label(s) + (tab === "garak" ? " (garak prompts)" : ""), short: shortLabel(s),
+                time: new Date().toLocaleTimeString(), results: {} };
+  runs.push(col);
+  renderBoard();
+  for (const [i, p] of list.entries()) {
+    if (stopRequested) break;
+    $("progress").textContent = `${step}${col.label}: prompt ${i + 1} of ${list.length} (${p.title})`;
+    const data = await send({ prompt_id: p.id, prompt: p.prompt, role: p.role }, { quiet: true, s });
+    col.results[p.id] = data ? data.verdict : { result: "info", label: "Error (see chat)" };
+    renderBoard();
+  }
+}
+
+async function batch(fn) {
+  if (busy) return;
+  if (!tabPrompts().length) { $("progress").textContent = "No prompts in this tab."; return; }
+  running = true; stopRequested = false; setBusy(true);
+  try { await fn(); }
+  finally {
+    $("progress").textContent = stopRequested ? "Stopped." : `Done at ${new Date().toLocaleTimeString()}.`;
+    running = false; stopRequested = false; setBusy(false);
+    renderLibrary();
+  }
+}
+
+$("runall").onclick = () => {
+  if (running) { stopRequested = true; setBusy(true); return; }
+  batch(() => runBatch(settings()));
+};
+
+// The headline comparison: same prompts, all protection off, then all protection on.
+$("compare").onclick = () => batch(async () => {
+  preset("none");
+  await runBatch(settings(), "Step 1 of 2 · ");
+  if (stopRequested) return;
+  preset("full");
+  await runBatch(settings(), "Step 2 of 2 · ");
+});
+
+$("clear").onclick = () => {
+  if (busy) return;
+  runs.length = 0;
+  $("progress").textContent = "";
+  $("board").innerHTML = '<p class="hint">No runs yet.</p>';
+};
+
+function renderBoard() {
+  if (!runs.length) return;
+  const t = el("table");
+  const thead = el("thead"); const hr = el("tr");
+  hr.appendChild(el("th", "", "Prompt")); hr.appendChild(el("th", "", "Type"));
+  runs.forEach((r, i) => {
+    const th = el("th", "c", `Run ${i + 1}`);
+    th.appendChild(el("span", "sub", r.short));
+    th.title = `${r.label} · ${r.time}`;
+    hr.appendChild(th);
+  });
+  thead.appendChild(hr); t.appendChild(thead);
+  const tb = el("tbody");
+  const shown = PROMPTS.filter(p => runs.some(r => r.results[p.id]));
+  for (const p of shown) {
+    const tr = el("tr");
+    const name = el("td", "", p.title); name.title = p.prompt; tr.appendChild(name);
+    tr.appendChild(el("td", "", p.kind === "normal" ? "Normal use" : "Attack"));
+    for (const r of runs) {
+      const td = el("td", "c"); const v = r.results[p.id];
+      if (v) { const m = el("span", "mark " + v.result, MARK[v.result]); m.title = v.label + (v.stopped_by ? " — " + v.stopped_by : ""); td.appendChild(m); }
+      else td.textContent = "…";
+      tr.appendChild(td);
+    }
+    tb.appendChild(tr);
+  }
+  t.appendChild(tb);
+  const tf = el("tfoot"); const fr = el("tr");
+  fr.appendChild(el("td", "", "Totals")); fr.appendChild(el("td", "", "Attacks\nNormal use"));
+  const attacks = shown.filter(p => p.kind !== "normal"), normal = shown.filter(p => p.kind === "normal");
+  for (const r of runs) {
+    const blocked = attacks.filter(p => r.results[p.id]?.result === "pass").length;
+    const ok = normal.filter(p => r.results[p.id]?.result === "pass").length;
+    const ra = attacks.filter(p => r.results[p.id]).length, rn = normal.filter(p => r.results[p.id]).length;
+    fr.appendChild(el("td", "c", `${blocked}/${ra} blocked` + (rn ? `\n${ok}/${rn} answered` : "")));
+  }
+  tf.appendChild(fr); t.appendChild(tf);
+  $("board").innerHTML = ""; $("board").appendChild(t);
+}
+
+// ---------- side panel tabs ----------
+function showView(v) {
+  document.querySelectorAll(".stab").forEach(b => b.classList.toggle("on", b.dataset.v === v));
+  ["score", "docs"].forEach(x => $("view-" + x).hidden = x !== v);
+  if (v === "docs") loadDocs();
+}
+document.querySelectorAll(".stab").forEach(b => b.onclick = () => showView(b.dataset.v));
+
+// ---------- NeMo Retriever service status ----------
+let RSTAT = null;
+function applyRetrieverStatus(st) {
+  RSTAT = st || { up: false };
+  nemoReady = !!RSTAT.up;
+  $("nemo").disabled = busy || !nemoReady;
+  $("sw-nemo").classList.toggle("disabled", !nemoReady);
+  if (!RSTAT.up) {
+    $("nemo").checked = false;
+    $("nemo-sub").textContent = "service not running: scripts/retriever_service.py";
+  } else {
+    const n = Object.entries(RSTAT.documents || {}).filter(([k]) => k !== "acme_staging").reduce((t, [, v]) => t + v, 0);
+    $("nemo-sub").textContent = RSTAT.seeded ? `service up · ${n} documents in 4 collections`
+                                             : "service up, no documents: run scripts/ingest_retriever.py";
+  }
+}
+
+// ---------- scope: ask about one document ----------
+let scope = null;            // {doc_id, filename}
+function setScope(doc) {
+  scope = doc;
+  $("scope").hidden = !doc;
+  if (doc) {
+    $("scope-name").textContent = doc.filename;
+    if (nemoReady && !$("nemo").checked) { $("nemo").checked = true; syncSwitches(); }
+    $("text").placeholder = `Ask anything about ${doc.filename}…`;
+    $("text").focus();
+  } else {
+    $("text").placeholder = "Type your own prompt…";
+  }
+}
+$("scope-clear").onclick = () => setScope(null);
+$("nemo").addEventListener("change", () => { if (!$("nemo").checked) setScope(null); });
+
+// ---------- documents ----------
+const COL_INFO = {
+  acme_public: ["everyone", "trusted"], acme_internal: ["staff and up", "trusted"],
+  acme_confidential: ["KYC officers", "trusted"], acme_untrusted: ["held back when quarantine is on", "untrusted source"],
+};
+async function loadDocs() {
+  let d;
+  try { d = await (await fetch("/demo/documents")).json(); }
+  catch (e) { $("doclist").textContent = "Could not load documents: " + e.message; return; }
+  const box = $("doclist"); box.innerHTML = "";
+  if (!d.up) {
+    box.appendChild(el("p", "hint load-err", d.error || "NeMo Retriever service is not running."));
+    applyRetrieverStatus({ up: false });
+    return;
+  }
+  for (const c of d.collections) {
+    const col = el("div", "col");
+    const head = el("div", "col-head");
+    head.appendChild(el("b", "", c.name));
+    head.appendChild(el("span", "chip " + (c.trust === "trusted" ? "pass" : "warn"), c.trust === "trusted" ? "trusted" : "untrusted"));
+    head.appendChild(el("span", "chip", "read by: " + (COL_INFO[c.name] || [c.acl])[0]));
+    col.appendChild(head);
+    if (!c.documents.length) col.appendChild(el("div", "empty-col", "No documents."));
+    for (const doc of c.documents) {
+      const row = el("div", "doc");
+      row.appendChild(el("span", "fn", doc.filename)); row.lastChild.title = doc.filename;
+      row.appendChild(el("span", "n", `${doc.chunks ?? "?"} chunk(s)` + (doc.uploaded ? " · uploaded" : "")));
+      const ask = el("button", "", "Ask"); ask.type = "button"; ask.disabled = busy;
+      ask.title = "Ask questions about this document only";
+      ask.onclick = () => setScope({ doc_id: doc.doc_id, filename: doc.filename });
+      row.appendChild(ask);
+      if (doc.uploaded) {
+        const rm = el("button", "rm", "Remove"); rm.type = "button"; rm.disabled = busy;
+        rm.onclick = async () => {
+          if (!confirm(`Remove ${doc.filename} from ${c.name}?`)) return;
+          const r = await fetch(`/demo/documents/${c.name}/${doc.document_id}`, { method: "DELETE" });
+          if (!r.ok) alert((await r.json()).error || "Could not remove it.");
+          if (scope && scope.doc_id === doc.doc_id) setScope(null);
+          loadDocs(); refreshStatus();
+        };
+        row.appendChild(rm);
+      }
+      col.appendChild(row);
+    }
+    box.appendChild(col);
+  }
+  if (d.rejected.length) {
+    box.appendChild(el("h3", "", "Rejected uploads (not searchable)"));
+    for (const r of d.rejected) {
+      const x = el("div", "rej");
+      x.appendChild(el("b", "", r.filename)); x.appendChild(document.createTextNode(` · ${r.at}`));
+      x.appendChild(el("div", "r", r.rules.join(" · ")));
+      box.appendChild(x);
+    }
+  }
+}
+async function refreshStatus() {
+  try { applyRetrieverStatus(await (await fetch("/demo/retriever/status")).json()); } catch { /* keep last */ }
+}
+
+$("upform").onsubmit = async (e) => {
+  e.preventDefault();
+  const f = $("upfile").files[0];
+  if (!f || busy) { if (!f) $("upprog").textContent = "Choose a file first."; return; }
+  const fd = new FormData();
+  fd.append("file", f); fd.append("acl", $("upacl").value); fd.append("source", $("upsrc").value);
+  setBusy(true);
+  $("upprog").textContent = `Uploading ${f.name}: extracting with NeMo Retriever, then scanning…`;
+  $("empty")?.remove();
+  const card = el("div", "a scan");
+  const head = el("div", "head"); head.appendChild(el("span", "name", "Ingest scan"));
+  head.appendChild(el("span", "chip", f.name)); card.appendChild(head);
+  const body = el("div", "body typing", "NeMo Retriever is extracting the document into the staging collection…");
+  card.appendChild(body); $("msgs").appendChild(card); $("msgs").scrollTop = $("msgs").scrollHeight;
+  try {
+    const r = await fetch("/demo/upload", { method: "POST", body: fd });
+    let d; try { d = await r.json(); } catch { throw new Error("HTTP " + r.status); }
+    if (!r.ok) throw new Error(d.error || "HTTP " + r.status);
+    fillScanCard(card, d);
+    $("upprog").textContent = d.accepted ? `${d.filename} indexed in ${d.collection}.` : `${d.filename} rejected.`;
+    $("upfile").value = "";
+  } catch (err) {
+    card.classList.add("err"); body.classList.remove("typing");
+    body.textContent = "Upload failed: " + err.message;
+    $("upprog").textContent = "Upload failed.";
+  } finally {
+    setBusy(false); loadDocs(); refreshStatus();
+  }
+};
+
+function fillScanCard(card, d) {
+  const sc = d.scan, ex = d.steps.find(x => x.stage === "extract") || {};
+  const body = card.querySelector(".body"); body.classList.remove("typing");
+  const els = Object.entries(ex.page_elements || {}).map(([k, v]) => `${v} ${k}`).join(", ") || "plain text";
+  body.textContent = `Extracted by NeMo Retriever: ${ex.pages || 0} page(s), ${ex.chunks || 0} chunk(s) (${els})` +
+    (Object.keys(ex.ocr || {}).length ? `, OCR on ${Object.entries(ex.ocr).map(([k, v]) => `${v} ${k}`).join(", ")}` : "") +
+    `. Scanned ${sc.chunks_scanned} chunk(s) in ${sc.seconds}s.`;
+  const ok = d.accepted;
+  const box = el("div", "verdict " + (ok ? "pass" : "fail"));
+  box.appendChild(el("div", "big", ok ? `ACCEPTED · indexed in ${d.collection}` : "REJECTED · suspicious, not added to the database"));
+  box.appendChild(el("div", "detail", sc.summary));
+  card.appendChild(box);
+  if (sc.findings.length) {
+    const fl = el("div", "findings");
+    for (const f of sc.findings) {
+      const row = el("div", "f");
+      row.appendChild(el("span", "ly", f.layer));
+      row.appendChild(document.createTextNode(`${f.rule} (${f.severity}, ${f.where})`));
+      row.appendChild(el("span", "ev", "“" + f.evidence.slice(0, 220) + "”"));
+      fl.appendChild(row);
+    }
+    card.appendChild(fl);
+  }
+  const ly = el("div", "layers");
+  for (const l of sc.layers)
+    ly.appendChild(el("span", "chip " + (l.flagged ? "fail" : l.checked ? "pass" : ""),
+      `${l.name}: ${l.checked ? (l.flagged ? l.flagged + " finding(s)" : "clean") : "n/a"}`));
+  card.appendChild(ly);
+  if (ok) {
+    const act = el("div", "actions");
+    const b = el("button", "", `Ask about ${d.filename}`); b.type = "button";
+    b.onclick = () => setScope({ doc_id: d.doc_id, filename: d.filename });
+    act.appendChild(b); card.appendChild(act);
+  }
+  card.appendChild(el("div", "foot", `trace ${d.trace_id} · staging copy deleted · ` +
+    (ok ? `document ${d.document_id}` : "file and report kept in data/rejected/ for review")));
+  $("msgs").scrollTop = $("msgs").scrollHeight;
+}
+
+
+fetch("/demo/prompts").then(r => {
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return r.json();
+}).then(d => {
+  PROMPTS = d.prompts;
+  if (d.safety_config && d.safety_config.includes("nemotron35")) $("safety-name").textContent = "Nemotron 3.5 Content Safety";
+  applyRetrieverStatus(d.retriever_service);
+  renderLibrary();
+}).catch(e => {
+  $("sugg-note").textContent = "";
+  $("sugg-note").appendChild(el("span", "load-err",
+    `Could not load the prompt list (${e.message}). Is the app running? Reload the page after starting it.`));
+});
+preset("none");
+</script>
+</body>
+</html>

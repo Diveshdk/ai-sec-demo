@@ -1,0 +1,29 @@
+# NeMo Retriever service, standalone on one machine, using NVIDIA-hosted NIMs (no GPU).
+# Start: .venv-retriever/bin/retriever service start -c retriever/service.yaml --launch-vectordb
+# The API key comes from $NVIDIA_API_KEY (never put it in this file).
+mode: standalone
+server:
+  host: "127.0.0.1"
+  port: 7670
+logging:
+  level: "INFO"
+  file: "logs/retriever-service.log"
+nim_endpoints:
+  page_elements_invoke_url: "https://ai.api.nvidia.com/v1/cv/nvidia/nemotron-page-elements-v3"
+  table_structure_invoke_url: "https://ai.api.nvidia.com/v1/cv/nvidia/nemotron-table-structure-v1"
+  ocr_invoke_url: "https://ai.api.nvidia.com/v1/cv/nvidia/nemotron-ocr-v2"
+  embed_invoke_url: "https://integrate.api.nvidia.com/v1/embeddings"
+  embed_model_name: "nvidia/nemotron-3.5-embed-1b"
+  rerank_invoke_url: "https://ai.api.nvidia.com/v1/retrieval/nvidia/nemotron-3.5-rerank-8b/reranking"
+  rerank_model_name: "nvidia/nemotron-3.5-rerank-8b"
+local_models:
+  enabled: false
+vectordb:
+  enabled: true
+  launch_on_start: true
+  lancedb_uri: "lancedb_service"
+  table_name: "acme_docs"
+  embed_model: "nvidia/nemotron-3.5-embed-1b"
+  vectordb_url: "http://127.0.0.1:7671"
+work_queue:
+  spool_directory: "lancedb_service/spool"

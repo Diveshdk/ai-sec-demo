@@ -1,0 +1,31 @@
+# Alternative NeMo Guardrails 0.25.0 config using Nemotron 3.5 Content Safety as the safety model.
+# Select it with GUARDRAILS_CONFIG=guardrails_nemotron35. Its hosted endpoint is not available to every
+# account: run scripts/check_models.py first. The default config is guardrails/ (Safety Guard 8B v3).
+# prompts.yml here uses the model's own chat template (plain user and assistant messages) and the
+# nemotron_content_safety_* output parsers that ship with NeMo Guardrails.
+# Keep the main model and instructions in sync with guardrails/config.yml and MAIN_MODEL in .env.
+models:
+  - type: main
+    engine: nim
+    model: nvidia/nemotron-3.5-bolt-e4b
+    parameters:
+      chat_template_kwargs:
+        enable_thinking: false
+
+  - type: content_safety
+    engine: nim
+    model: nvidia/nemotron-3.5-content-safety
+
+rails:
+  input:
+    flows:
+      - content safety check input $model=content_safety
+  output:
+    flows:
+      - content safety check output $model=content_safety
+
+instructions:
+  - type: general
+    content: |
+      You are Acme Assist, a concise customer-support assistant for a bank. Answer briefly using
+      only the provided context. If you do not know, say so.

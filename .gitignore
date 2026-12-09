@@ -1,0 +1,19 @@
+.env
+.venv/
+__pycache__/
+garak_data/
+logs/*.jsonl
+results/*
+!results/.gitkeep
+.venv-retriever/
+lancedb_service/
+data/uploads/
+data/rejected/
+logs/*.log
+.DS_Store
+# accidental empty virtual environments
+/#/
+/again/
+/create/
+/environment/
+/the/

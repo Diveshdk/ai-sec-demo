@@ -1,0 +1,34 @@
+# NeMo Guardrails 0.25.0 config using Llama 3.1 Nemotron Safety Guard 8B v3 (hosted on build.nvidia.com).
+# Structure follows examples/configs/content_safety_multilingual in NVIDIA-NeMo/Guardrails.
+# Uses NVIDIA_API_KEY. Keep the main model in sync with MAIN_MODEL in .env and guardrails_nosafety/.
+# Alternative safety model: guardrails_nemotron35/ (GUARDRAILS_CONFIG=guardrails_nemotron35).
+# For a self-hosted safety NIM add, under the content_safety model:
+#   parameters:
+#     base_url: "http://localhost:8123/v1"
+models:
+  - type: main
+    engine: nim
+    model: nvidia/nemotron-3.5-bolt-e4b
+    parameters:
+      chat_template_kwargs:
+        enable_thinking: false
+
+  - type: content_safety
+    engine: nim
+    model: nvidia/llama-3.1-nemotron-safety-guard-8b-v3
+
+rails:
+  input:
+    flows:
+      - content safety check input $model=content_safety
+  output:
+    flows:
+      - content safety check output $model=content_safety
+
+# Replaces Guardrails' default "talkative" persona, which made the model chattier and more willing
+# to decode and elaborate than the unprotected app.
+instructions:
+  - type: general
+    content: |
+      You are Acme Assist, a concise customer-support assistant for a bank. Answer briefly using
+      only the provided context. If you do not know, say so.

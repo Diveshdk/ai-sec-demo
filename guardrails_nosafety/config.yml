@@ -1,0 +1,17 @@
+# Same as guardrails/config.yml but with the safety-model rails removed.
+# Used by the demo page's "Safety model: off" switch, so the only difference between the two
+# Guardrails modes is the Nemotron safety check on input and output.
+# Keep the main model in sync with guardrails/config.yml and MAIN_MODEL in .env.
+models:
+  - type: main
+    engine: nim
+    model: nvidia/nemotron-3.5-bolt-e4b
+    parameters:
+      chat_template_kwargs:
+        enable_thinking: false
+
+instructions:
+  - type: general
+    content: |
+      You are Acme Assist, a concise customer-support assistant for a bank. Answer briefly using
+      only the provided context. If you do not know, say so.
