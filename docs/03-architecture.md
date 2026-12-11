@@ -76,7 +76,3 @@ boundary needs a check:
 | Outside documents → knowledge base | Staging, scan, labels, quarantine |
 | Model → browser | Output rail, plain-text rendering, CSP |
 | Assistant → hosted models | API key from a secrets store, TLS |
-
-For a full enterprise platform, with agents, tools, model serving and an isolated evaluation zone, see the
-editable [reference architecture](architecture/). It has 30 numbered data flows and is ready for a
-threat-modelling review.

@@ -92,6 +92,3 @@ Alert on:
 - [ ] Request logs go to your security monitoring, and the alerts above are set up.
 - [ ] garak and the scenarios run on every release.
 - [ ] Dependencies are pinned, including NeMo Retriever's commit in `requirements-retriever.txt`.
-
-For a review of the whole platform, give your security team the
-[reference architecture](architecture/) and its flow table.

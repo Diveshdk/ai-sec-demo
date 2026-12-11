@@ -1,7 +1,7 @@
 """Serves the AI Assistant Security Handbook (docs/) as web pages at /docs/.
 
 Markdown is rendered on the server. Links between pages keep working because each page is served at its own
-path (/docs/06-guardrails.md, /docs/architecture/). Only files inside docs/ are served, plus the generated
+path (/docs/06-guardrails.md). Only files inside docs/ are served, except docs/architecture/, plus the generated
 /docs/config-files page, which shows an allow-list of config files and never .env.
 FastAPI's interactive API docs move to /api/docs (set in app/server.py).
 """
@@ -38,7 +38,6 @@ HANDBOOK = [
     ("Appendices", "appendix-c-api.md", "C. API reference"),
     ("Appendices", "appendix-d-troubleshooting.md", "D. Troubleshooting"),
     ("Appendices", "appendix-e-glossary.md", "E. Glossary"),
-    ("Appendices", "architecture/", "F. Reference architecture"),
 ]
 
 PAGE = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
@@ -205,6 +204,8 @@ def docs_page(path: str = ""):
     target = (DOCS / path).resolve()
     if target != DOCS and DOCS not in target.parents:
         raise HTTPException(404)
+    if target == DOCS / "architecture" or (DOCS / "architecture") in target.parents:
+        raise HTTPException(404)   # the reference architecture stays in the repo but is not published on the site
     if target.is_dir():
         if path and not path.endswith("/"):
             return RedirectResponse(f"/docs/{path}/")

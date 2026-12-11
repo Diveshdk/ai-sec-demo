@@ -56,4 +56,3 @@ background.
 - C. [API reference](appendix-c-api.md)
 - D. [Troubleshooting](appendix-d-troubleshooting.md)
 - E. [Glossary](appendix-e-glossary.md)
-- F. [Reference architecture for an enterprise AI platform](architecture/)

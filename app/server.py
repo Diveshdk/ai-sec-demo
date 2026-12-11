@@ -69,6 +69,30 @@ SYSTEM_PROMPT = (
 
 docs = load_docs(str(ROOT / "data" / "docs"))
 app = FastAPI(title="AcmeAssist demo target", docs_url="/api/docs", redoc_url=None)   # /docs/ serves the developer docs
+
+# Optional password for a hosted copy. When DEMO_PASSWORD is set, every page and API call needs HTTP basic
+# login (any user name, this password); only /health stays open for the host's health check. Unset: no login.
+DEMO_PASSWORD = os.getenv("DEMO_PASSWORD", "")
+if DEMO_PASSWORD:
+    import base64
+    import hmac
+
+    from fastapi.responses import Response
+
+    @app.middleware("http")
+    async def require_password(request: Request, call_next):
+        if request.url.path == "/health":
+            return await call_next(request)
+        auth = request.headers.get("authorization", "")
+        if auth.lower().startswith("basic "):
+            try:
+                given = base64.b64decode(auth[6:]).decode("utf-8").split(":", 1)[1]
+            except Exception:
+                given = ""
+            if hmac.compare_digest(given.encode(), DEMO_PASSWORD.encode()):
+                return await call_next(request)
+        return Response("Login required", status_code=401,
+                        headers={"WWW-Authenticate": 'Basic realm="AcmeAssist demo"'})
 _client = AsyncOpenAI(base_url=UPSTREAM, api_key=os.getenv("NVIDIA_API_KEY", "none"))
 _rails_cache: dict = {}
 
