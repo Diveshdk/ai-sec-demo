@@ -1,0 +1,13 @@
+.git
+.env
+.venv
+.venv-retriever
+__pycache__
+garak_data
+lancedb_service
+results
+logs/*.jsonl
+logs/*.log
+data/uploads
+data/rejected
+demo.zip
