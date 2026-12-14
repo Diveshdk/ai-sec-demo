@@ -7,10 +7,10 @@
 models:
   - type: main
     engine: nim
-    # Temporary stand-in: the hosted Nemotron 3.5 Bolt endpoint was returning "DEGRADED function cannot be
-    # invoked" (14 Dec 2026). To switch back, restore model: nvidia/nemotron-3.5-bolt-e4b with
-    # parameters: chat_template_kwargs: enable_thinking: false, and MAIN_MODEL / DISABLE_THINKING on the host.
-    model: meta/llama-3.1-8b-instruct
+    model: nvidia/nemotron-3.5-bolt-e4b
+    parameters:
+      chat_template_kwargs:
+        enable_thinking: false
 
   - type: content_safety
     engine: nim
